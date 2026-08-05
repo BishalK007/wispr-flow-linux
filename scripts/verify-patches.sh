@@ -10,7 +10,8 @@
 #     * helper-env.sh          -> spreads session env into the helper spawn
 #     * mac-gates.sh           -> gates the macOS Applications-folder guard
 #     * linux-window-frame.sh  -> frameless hub/settings window on Linux
-#     * linux-deeplink.sh      -> cold-start wispr-flow: argv parse on Linux
+#     * linux-deeplink.sh      -> wispr-flow: argv parse on Linux (cold start
+#                                 + already-running second-instance)
 #   renderer bundles:
 #     * linux-renderer-chrome.sh -> remaps the <html> platform class linux->win32
 #     * linux-renderer-treat-as-windows.sh -> widens each renderer's isWindows
@@ -47,7 +48,8 @@ MARKERS=(
   "renderer-chrome: linux->win32 platform-class remap|F|WISPR_LINUX_WIN32_CHROME"
   "window-frame: linux frameless window branch|F|WISPR_LINUX_FRAMELESS"
   "treat-as-windows: linux widens renderer isWindows bind|F|WISPR_LINUX_RENDERER_ISWIN"
-  "deeplink: linux cold-start argv parse|F|WISPR_LINUX_DEEPLINK"
+  "deeplink: linux cold-start argv parse|F|WISPR_LINUX_DEEPLINK*/"
+  "deeplink: linux second-instance argv parse|F|WISPR_LINUX_DEEPLINK_SI*/"
 )
 
 missing=0

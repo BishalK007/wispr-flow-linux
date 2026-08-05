@@ -8,6 +8,19 @@ Flow app version is tracked separately by the `+wispr{X.Y.Z}` suffix.
 
 ## [Unreleased]
 
+### Fixed
+
+- `wispr-flow:` deep links sent to an already-running app (e.g.
+  `wispr-flow "wispr-flow://start-hands-free"` from a script or compositor
+  keybind) were silently dropped on Linux — the `second-instance` handler's
+  argv scan is win32-gated upstream, so the URL payload was thrown away and
+  the Hub window merely focused. `linux-deeplink.sh` now widens that guard to
+  Linux too (marker `WISPR_LINUX_DEEPLINK_SI`), matching the cold-start fix it
+  already shipped, so `open`, `start-hands-free`, `stop-hands-free`, and
+  `switch-mic` deep links work whether the app is running or not. Both sites
+  are validated before any byte is written, and `verify-patches.sh` gates on
+  the new marker.
+
 ## [v1.0.3] - 2026-06-11
 
 ### Fixed

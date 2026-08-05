@@ -272,8 +272,10 @@ step3_patch_bundle() {
     auto "Running linux-window-frame.sh on $target_bundle"
     bash "$SCRIPT_DIR/patches/linux-window-frame.sh" "$target_bundle" \
       || warn "Window-frame patch failed -- see linux-window-frame.sh output above."
-    # Parse the wispr-flow: deep-link URL out of argv at cold start on Linux too
-    # (the parse was win32-only; the warm-start second-instance path already works).
+    # Parse the wispr-flow: deep-link URL out of argv on Linux too, both at
+    # cold start and in the warm-start second-instance handler (both parses
+    # were win32-only; unpatched, a running app dropped the URL and only
+    # focused the Hub).
     auto "Running linux-deeplink.sh on $target_bundle"
     bash "$SCRIPT_DIR/patches/linux-deeplink.sh" "$target_bundle" \
       || warn "Deep-link patch failed -- see linux-deeplink.sh output above."

@@ -6,7 +6,8 @@
 #   * linux-window-frame.sh              -> frameless hub/settings window on Linux
 #   * linux-renderer-treat-as-windows.sh -> widens each renderer's isWindows bind
 #                                           (bridge stays honest; no preload touched)
-#   * linux-deeplink.sh                  -> cold-start wispr-flow: argv parse on Linux
+#   * linux-deeplink.sh                  -> wispr-flow: argv parse on Linux
+#                                           (cold start + second instance)
 #
 # The real bundle is the proprietary, gitignored app -- not available in CI -- so
 # each test drives a hermetic minified-JS FIXTURE carrying the exact anchor the
@@ -170,33 +171,71 @@ JS
 # linux-deeplink.sh
 # =============================================================================
 
-@test "deeplink: widens the cold-start win32 argv guard to include linux" {
+# Hermetic fixture carrying BOTH argv deep-link sites the patch keys on, in
+# their shipped minified shape: the cold-start process.argv scan and the
+# second-instance handler's forwarded-argv scan behind the Squirrel log line.
+write_deeplink_fixture() {
+	cat > "$FIX" <<'JS'
+function L(x){}function B(x){return x}function n(){return console}
+if(f.H8){const e=B(process.argv.find(e=>e.startsWith("wispr-flow:")||e.startsWith("wispr-flow/")));e&&L(e)}
+e.app.on("second-instance",(t,r)=>{if(r.includes("--quit-app"))return void e.app.quit();const i=r.find(e=>e.startsWith("--squirrel-"));if(i)n().info(`Ignoring second-instance from Squirrel event: ${i}`);else{if(f.H8){const e=B(r.find(e=>e.startsWith("wispr-flow:")||e.startsWith("wispr-flow/")));if(e)return void L(e)}n().info("User tried to open the app a second time while it was already running")}});
+JS
+}
+
+@test "deeplink: widens both win32 argv guards (cold start + second instance)" {
+	write_deeplink_fixture
+	run bash "$PATCH_DIR/linux-deeplink.sh" "$FIX"
+	[[ "$status" -eq 0 ]]
+	grep -qF 'if(f.H8||"linux"===process.platform){/*WISPR_LINUX_DEEPLINK*/const' "$FIX"
+	grep -qF 'else{if(f.H8||"linux"===process.platform){/*WISPR_LINUX_DEEPLINK_SI*/const' "$FIX"
+	node_check "$FIX"
+}
+
+@test "deeplink: idempotent on second run" {
+	write_deeplink_fixture
+	bash "$PATCH_DIR/linux-deeplink.sh" "$FIX"
+	assert_idempotent "$PATCH_DIR/linux-deeplink.sh" "$FIX"
+}
+
+@test "deeplink: completes a bundle patched by the old cold-start-only version" {
+	# A bundle from before the second-instance site was covered carries only
+	# the cold-start marker; a re-run must add the second-instance widen (and
+	# only that), not bail or double-patch.
+	write_deeplink_fixture
+	bash "$PATCH_DIR/linux-deeplink.sh" "$FIX"
+	# strip the SI widen to fabricate the legacy cold-start-only state
+	python3 - "$FIX" <<'PY'
+import io, sys
+path = sys.argv[1]
+with io.open(path) as f:
+    data = f.read()
+data = data.replace(
+    '||"linux"===process.platform){/*WISPR_LINUX_DEEPLINK_SI*/', '){')
+with io.open(path, "w") as f:
+    f.write(data)
+PY
+	run bash "$PATCH_DIR/linux-deeplink.sh" "$FIX"
+	[[ "$status" -eq 0 ]]
+	grep -qF 'else{if(f.H8||"linux"===process.platform){/*WISPR_LINUX_DEEPLINK_SI*/const' "$FIX"
+	node_check "$FIX"
+}
+
+@test "deeplink: bails non-zero when the second-instance guard is absent" {
+	# Both sites are validated before any byte is written -- a bundle missing
+	# one site fails loudly and stays unpatched (never half-patched).
 	cat > "$FIX" <<'JS'
 function L(x){}function B(x){return x}
 if(f.H8){const e=B(process.argv.find(e=>e.startsWith("wispr-flow:")||e.startsWith("wispr-flow/")));e&&L(e)}
 JS
 	run bash "$PATCH_DIR/linux-deeplink.sh" "$FIX"
-	[[ "$status" -eq 0 ]]
-	grep -q 'WISPR_LINUX_DEEPLINK' "$FIX"
-	grep -qF 'if(f.H8||"linux"===process.platform){' "$FIX"
-	node_check "$FIX"
+	[[ "$status" -ne 0 ]]
+	! grep -q 'WISPR_LINUX_DEEPLINK' "$FIX"
 }
 
-@test "deeplink: idempotent on second run" {
+@test "deeplink: bails non-zero when the cold-start guard is absent" {
 	cat > "$FIX" <<'JS'
-function L(x){}function B(x){return x}
-if(f.H8){const e=B(process.argv.find(e=>e.startsWith("wispr-flow:")||e.startsWith("wispr-flow/")));e&&L(e)}
-JS
-	bash "$PATCH_DIR/linux-deeplink.sh" "$FIX"
-	assert_idempotent "$PATCH_DIR/linux-deeplink.sh" "$FIX"
-}
-
-@test "deeplink: leaves the cross-platform second-instance handler untouched" {
-	# second-instance scans r.find(...), NOT process.argv.find(...) -- the anchor
-	# must not match it, so the patch must bail (0 cold-start guards present).
-	cat > "$FIX" <<'JS'
-function L(x){}function B(x){return x}
-app.on("second-instance",(e,r)=>{if(f.H8){const u=B(r.find(e=>e.startsWith("wispr-flow:")));u&&L(u)}});
+function L(x){}function B(x){return x}function n(){return console}
+e.app.on("second-instance",(t,r)=>{const i=r.find(e=>e.startsWith("--squirrel-"));if(i)n().info(`Ignoring second-instance from Squirrel event: ${i}`);else{if(f.H8){const e=B(r.find(e=>e.startsWith("wispr-flow:")||e.startsWith("wispr-flow/")));if(e)return void L(e)}}});
 JS
 	run bash "$PATCH_DIR/linux-deeplink.sh" "$FIX"
 	[[ "$status" -ne 0 ]]
